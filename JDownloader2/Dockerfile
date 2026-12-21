@@ -17,7 +17,7 @@ ARG BUILD_FROM="alpine:latest"
 FROM $BUILD_FROM
 
 # Define software download URLs.
-ARG JDOWNLOADER_URL=http://installer.jdownloader.org/JDownloader.jar
+ARG JDOWNLOADER_URL=https://installer.jdownloader.org/JDownloader.jar
 
 # Download JDownloader2
 RUN \
@@ -38,6 +38,8 @@ RUN \
         jq \
         # We need a font.
         ttf-dejavu \
+        # For fixing JD installation.
+        curl \
         # For ffmpeg and ffprobe tools.
         ffmpeg \
         # For rtmpdump tool.

@@ -3,12 +3,58 @@
 set -e # Exit immediately if a command exits with a non-zero status.
 set -u # Treat unset variables as an error.
 
-# Set default configuration on new install.
-if [ ! -f /config/JDownloader.jar ]; then
-    echo "JDownloader 2 - Setting default configuration on new install" >> /dev/stdout
-    cp /defaults/JDownloader.jar /config/
-    cp -r /defaults/cfg /config/
+# Make sure mandatory directories exist.
+mkdir -p /config/logs
+
+# Fix installation if requested.
+# https://support.jdownloader.org/en/knowledgebase/article/fix-jdownloader-installation
+if [ -f /config/.fix_jd_install ]; then
+    TO_REMOVE="
+        Core.Jar
+        JDownloader.jar
+        tmp
+        update
+    "
+
+    echo "fixing JDownloader installation..." >> /dev/stdout
+    echo "$TO_REMOVE" | while read -r FILE; do
+        [ -n "$FILE" ] || continue
+        echo "removing /config/$FILE..." >> /dev/stdout
+        rm -rf /config/"$FILE"
+    done
+
+    if [ "$(cat /config/.fix_jd_install)" = "download" ]; then
+        JDOWNLOADER_URL=https://installer.jdownloader.org/JDownloader.jar
+        echo "downloading JDownloader installer..." >> /dev/stdout
+        if curl -s -L --show-error --fail --max-time 120 -o /tmp/JDownloader.jar.download "$JDOWNLOADER_URL"
+        then
+            mv /tmp/JDownloader.jar.download /config/JDownloader.jar
+        else
+            echo "failed to download JDownloader installer." >> /dev/stdout
+        fi
+    fi
+
+    echo "installation fix done." >> /dev/stdout
+    rm /config/.fix_jd_install
 fi
+
+# Remove JDownloader.jar if it has been corrupted.
+if [ -f /config/JDownloader.jar ]; then
+    if ! unzip -t /config/JDownloader.jar > /dev/null 2>&1; then
+        echo "JDownloader.jar corrupted, removing." >> /dev/stdout
+        rm /config/JDownloader.jar
+    fi
+fi
+
+# Set default configuration on new install.
+[ -f /config/JDownloader.jar ] || {
+    cp -v /defaults/JDownloader.jar /config/JDownloader.jar
+    # Since JDownloader.jar have been copied, keep the installation in a
+    # compatible state by making sure Core.jar and the update directory are
+    # removed.
+    rm -rf /config/Core.jar /config/update
+}
+[ -d /config/cfg ] || cp -rv /defaults/cfg /config/cfg
 
 # Set MyJDownloader credentials.
 echo "JDownloader 2 - Setting Credentials" >> /dev/stdout
@@ -26,7 +72,7 @@ fi
 if [ -n "${JDOWNLOADER_MAX_MEM:-}" ]; then
     if ! echo "$JDOWNLOADER_MAX_MEM" | grep -q "^[0-9]\+[g|G|m|M|k|K]$"
     then
-        echo "ERROR: invalid value for JDOWNLOADER_MAX_MEM variable: '$JDOWNLOADER_MAX_MEM'." >> /dev/sterr
+        echo "ERROR: invalid value for JDOWNLOADER_MAX_MEM variable: '$JDOWNLOADER_MAX_MEM'." >> /dev/stderr
         exit 1
     fi
     echo "JDownloader 2 maximum memory is set to $JDOWNLOADER_MAX_MEM" >> /dev/stdout
@@ -43,3 +89,5 @@ else
     # Dark mode enabled.  Force theme.
     jq -c -M '.lookandfeeltheme = "FLATLAF_DRACULA"' /config/cfg/org.jdownloader.settings.GraphicalUserInterfaceSettings.json | sponge /config/cfg/org.jdownloader.settings.GraphicalUserInterfaceSettings.json
 fi
+
+# vim:ft=sh:ts=4:sw=4:et:sts=4
